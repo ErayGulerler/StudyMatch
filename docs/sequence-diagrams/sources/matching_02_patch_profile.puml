@@ -52,5 +52,5 @@ else valid merged profile
  end
 end
 FE --> Student: Updated profile or validation feedback
-note over API,DB: First-save creation via PATCH is proposed for team integration.
+note over API,DB: The first complete save creates the study profile.
 @enduml

@@ -8,7 +8,7 @@ Confirmed in Bade's endpoint message supplied on 19 November 2026.
 | Method | Path | Success |
 |---|---|---|
 | GET | `/api/v1/profiles/me` | 200 Profile |
-| PATCH | `/api/v1/profiles/me` | 200 Profile; proposed 201 on first complete save |
+| PATCH | `/api/v1/profiles/me` | 200 Profile; 201 on first complete save |
 | GET | `/api/v1/profiles/{userId}` | 200 PublicProfile |
 | GET | `/api/v1/availability/me` | 200 Availability, possibly empty |
 | PUT | `/api/v1/availability/me` | 200 Availability, whole schedule replaced |
@@ -27,7 +27,7 @@ Example: `GET /api/v1/matches?subject=Mathematics&mode=ONLINE`.
 ## Successful and abnormal flows
 - Shared authentication guard: verified JWT, ACTIVE account and STUDENT role; 401 invalid/expired/revoked session, 403 wrong role or suspended account. Every business sequence references this guard. PostgreSQL failure returns 500.
 - Read own profile: 200; 404 if it has never been saved.
-- PATCH profile: merge supplied fields, preserve omitted values, replace supplied arrays, validate then atomically save; 422 on empty/invalid patch. Proposed first save requires all original mandatory profile fields and returns 201 with Location; later changes return 200.
+- PATCH profile: merge supplied fields, preserve omitted values, replace supplied arrays, validate then atomically save; 422 on empty/invalid patch. The first save requires all original mandatory profile fields and returns 201 with Location; later changes return 200.
 - Public profile: authenticated active students can view an ACTIVE STUDENT complete profile. 404 for absent/ineligible targets. Only public fields are returned; no email, credentials, tokens or private availability. Path userId selects a target and never grants permissions.
 - Read availability: 200 with weekly slots; an unsaved schedule is an empty list.
 - PUT availability: complete body with timeZone and items. Empty items clears the schedule. Validate all slots, then replace in one transaction. 422 preserves old data; 500 rolls back. Identical retries do not append slots. Last committed valid replacement wins.
@@ -39,9 +39,9 @@ All request bodies are JSON, fields camelCase, exposed account IDs UUIDs. Backen
 `userId` in the wire contract maps to the existing class model's `studentId` and Identity's JWT sub. Subject names in the query resolve to the existing UUID subject IDs. Slot IDs remain internal UUIDs; no per-slot REST operations are exposed. Adding, editing and removing slots in US-05 are represented by replacing the complete schedule. Matching score remains distinct shared subjects + one each for same university, studyLevel and preferredStyle. Sort by score descending then canonical userId ascending. Mode is a filter, not a score bonus.
 
 ## Integration decisions to confirm
-Endpoint names are now confirmed. Two choices were not specified in the endpoint message:
-1. First profile: this module proposes creating it through a complete initial PATCH (201). Confirm this or agree that Identity provisions it; no extra profile endpoint has been invented.
-2. Modes: ONLINE is confirmed by the example; IN_PERSON and optional profile/public-profile studyModes are proposed. Confirm the complete enum and update the earlier class model/user story at integration. Missing studyModes means unspecified and does not satisfy a mode filter; it does not prevent unfiltered matching.
+Registration creates the account. The first complete profile save creates the study profile.
+
+Modes: ONLINE is confirmed by the example; IN_PERSON and optional profile/public-profile studyModes are proposed. Confirm the complete enum and update the earlier class model/user story at integration. Missing studyModes means unspecified and does not satisfy a mode filter; it does not prevent unfiltered matching.
 
 Before the final shared specification, align these fields with the other modules and replace the non-production HTTPS host. Merge the four module YAML files into openapi.yaml together. This branch edits only matching deliverables, not teammates' modules or shared openapi.yaml.
 

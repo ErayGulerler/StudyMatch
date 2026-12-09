@@ -8,9 +8,8 @@ info:
     IDs and backend role/ownership checks. All operations require an ACTIVE STUDENT
     with a valid non-revoked session. userId is the account UUID (JWT sub); the earlier
     class model calls it studentId. UTC timestamp instants end in Z. Weekly weekday/HH:mm
-    recurrence values use Europe/Warsaw. Integration proposals requiring team review:
-    PATCH may create the first complete profile (201); studyModes uses ONLINE and
-    IN_PERSON. The shared openapi.yaml will be assembled from all four modules at
+    recurrence values use Europe/Warsaw. The first complete PATCH creates the profile (201).
+    ONLINE is supported; IN_PERSON remains a proposal for the matching filter. The shared openapi.yaml will be assembled from all four modules at
     the end.'
 security:
 - MatchingBearerAuth: []
@@ -102,7 +101,7 @@ paths:
       - Profile & Matching
       description: 'Derive owner from JWT sub. Omitted fields stay unchanged; provided
         arrays replace arrays. Validate the merged profile and known subject UUIDs
-        before saving atomically. Existing profile: 200. Proposed first-save behaviour:
+        before saving atomically. Existing profile: 200. First-save behaviour:
         create from a complete valid patch and return 201; incomplete first save:
         422. No writes on validation failure. HTTPS; Authorization: Bearer <access_token>.
         The backend verifies the JWT, ACTIVE account and STUDENT role; it never trusts
@@ -176,7 +175,7 @@ paths:
                     no internal details.
                   timestamp: '2026-11-19T00:00:00Z'
         '201':
-          description: First complete profile created (integration proposal).
+          description: First complete profile created.
           content:
             application/json:
               schema:

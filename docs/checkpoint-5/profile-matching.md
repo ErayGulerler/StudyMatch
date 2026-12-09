@@ -18,7 +18,7 @@ ProfileService merges the supplied fields with the stored profile and validates 
 
 ### First-profile decision
 
-The current proposal creates a profile on the first complete PATCH and returns 201. The alternative is for Identity to provision it during registration. The team still needs to agree which module owns creation. The diagram above covers an existing profile.
+Registration creates the account. The first complete PATCH creates the study profile and returns 201 with a Location header. Later updates return 200. An incomplete first save returns 422 and leaves the profile absent. The diagram above covers an existing profile.
 
 ## US-05 | A student sets weekly availability
 
