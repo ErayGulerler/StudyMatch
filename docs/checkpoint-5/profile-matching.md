@@ -44,7 +44,7 @@ Anna searches with GET /api/v1/matches?subject=Mathematics&mode=ONLINE. Matching
 
 ![Finding compatible partners](../sequence-diagrams/diagrams/matching_06_get_matches.svg)
 
-Each distinct shared subject earns one point. The same university, study level and preferred style add one point each. Two shared subjects, the same university and style, and a different level give a score of four. Meeting mode filters candidates without changing the score. ONLINE is confirmed. Support for IN_PERSON and the full set of profile meeting modes await team agreement.
+Each distinct shared subject earns one point. The same university, study level and preferred style add one point each. Two shared subjects, the same university and style, and a different level give a score of four. Meeting mode filters candidates without changing the score. The optional mode filter accepts ONLINE. Omitting it includes eligible students regardless of their meeting preference.
 
 ### Acceptance criteria
 

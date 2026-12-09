@@ -38,10 +38,10 @@ All request bodies are JSON, fields camelCase, exposed account IDs UUIDs. Backen
 ## Prior-model alignment
 `userId` in the wire contract maps to the existing class model's `studentId` and Identity's JWT sub. Subject names in the query resolve to the existing UUID subject IDs. Slot IDs remain internal UUIDs; no per-slot REST operations are exposed. Adding, editing and removing slots in US-05 are represented by replacing the complete schedule. Matching score remains distinct shared subjects + one each for same university, studyLevel and preferredStyle. Sort by score descending then canonical userId ascending. Mode is a filter, not a score bonus.
 
-## Integration decisions to confirm
+## Integration decisions
 Registration creates the account. The first complete profile save creates the study profile.
 
-Modes: ONLINE is confirmed by the example; IN_PERSON and optional profile/public-profile studyModes are proposed. Confirm the complete enum and update the earlier class model/user story at integration. Missing studyModes means unspecified and does not satisfy a mode filter; it does not prevent unfiltered matching.
+Partner search supports the optional ONLINE filter. When supplied, it selects students whose profile lists ONLINE. Omit the filter to include eligible students with unspecified modes.
 
 Before the final shared specification, align these fields with the other modules and replace the non-production HTTPS host. Merge the four module YAML files into openapi.yaml together. This branch edits only matching deliverables, not teammates' modules or shared openapi.yaml.
 

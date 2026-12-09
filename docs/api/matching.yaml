@@ -9,7 +9,7 @@ info:
     with a valid non-revoked session. userId is the account UUID (JWT sub); the earlier
     class model calls it studentId. UTC timestamp instants end in Z. Weekly weekday/HH:mm
     recurrence values use Europe/Warsaw. The first complete PATCH creates the profile (201).
-    ONLINE is supported; IN_PERSON remains a proposal for the matching filter. The shared openapi.yaml will be assembled from all four modules at
+    The optional matching filter accepts ONLINE. The shared openapi.yaml will be assembled from all four modules at
     the end.'
 security:
 - MatchingBearerAuth: []
@@ -544,8 +544,7 @@ paths:
       - name: mode
         in: query
         required: false
-        description: Requested study mode. ONLINE confirmed; IN_PERSON proposed for
-          integration.
+        description: Optional study mode. Use ONLINE to find students available for online study.
         schema:
           $ref: '#/components/schemas/MatchingStudyMode'
         example: ONLINE
@@ -821,9 +820,7 @@ components:
       type: string
       enum:
       - ONLINE
-      - IN_PERSON
-      description: 'Integration proposal: ONLINE is confirmed by the team example;
-        IN_PERSON and the complete enum still require agreement.'
+      description: Supported meeting mode for partner matching.
     MatchingProfilePatch:
       type: object
       additionalProperties: false
