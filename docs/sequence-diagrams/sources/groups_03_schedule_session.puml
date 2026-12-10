@@ -1,0 +1,96 @@
+@startuml
+hide footbox
+autonumber
+skinparam backgroundColor white
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+skinparam maxMessageSize 90
+skinparam sequence {
+ ArrowColor #139D90
+ LifeLineBorderColor #A5BFC2
+ ParticipantBackgroundColor #183840
+ ParticipantBorderColor #183840
+ ParticipantFontColor white
+ ActorBorderColor #183840
+ GroupBorderColor #139D90
+ GroupBackgroundColor #EAF6F3
+}
+actor "Group Organiser" as U
+participant Frontend as FE
+participant "GroupSessionController\nREST Controller" as API
+participant GroupSessionService as S
+participant "IdentityService\nUC-05" as I
+database PostgreSQL as DB
+title Schedule a study session - US-12 / UC-21
+U -> FE: Enter title, start/end and location or link
+FE -> API: POST /api/v1/groups/{groupId}/sessions\nAuthorization: Bearer <access_token>\nScheduleSessionRequest {title, startsAt, endsAt, locationOrLink}
+API -> S: scheduleSession(token, groupId, data)
+S -> I: validateSession(token)
+I --> S: Principal(accountId, role) or access failure
+break missing, invalid, expired or revoked token
+ S --> API: UNAUTHORIZED
+ API --> FE: 401 + ErrorResponse
+ FE --> U: Ask to log in
+end
+break valid identity but inactive account or role != STUDENT
+ S --> API: FORBIDDEN
+ API --> FE: 403 + ErrorResponse
+ FE --> U: Access denied
+end
+note over API,S
+Acting studentId comes from the validated token, never from the body.
+Malformed JSON: 400; unsupported JSON media type: 415 (body operations).
+Unexpected service failure: 500 + ErrorResponse; internal details are hidden.
+end note
+break malformed groupId or request schema
+ S --> API: VALIDATION_ERROR; no writes
+ API --> FE: 422 + ErrorResponse
+end
+S -> DB: BEGIN; SELECT group FOR UPDATE
+DB --> S: Group or SQL failure
+break lookup SQL failure
+ S -> DB: ROLLBACK
+ S --> API: INTERNAL_ERROR
+ API --> FE: 500 + ErrorResponse
+end
+break group not found or DELETED
+ S -> DB: ROLLBACK
+ S --> API: RESOURCE_NOT_FOUND
+ API --> FE: 404 + ErrorResponse
+end
+break studentId != current organiserId
+ S -> DB: ROLLBACK
+ S --> API: FORBIDDEN
+ API --> FE: 403 + ErrorResponse
+ FE --> U: Only the current organiser can schedule
+end
+S -> S: Validate title and location/link;\nstartsAt > now; endsAt > startsAt
+break invalid required fields or time range
+ S -> DB: ROLLBACK
+ S --> API: VALIDATION_ERROR
+ API --> FE: 422 + ErrorResponse
+ FE --> U: Show field errors
+end
+S -> DB: INSERT session(groupId, fields, status = SCHEDULED)
+DB --> S: Insert result or SQL failure
+alt SQL failure before commit
+ S -> DB: ROLLBACK
+ S --> API: INTERNAL_ERROR
+ API --> FE: 500 + ErrorResponse
+else session inserted
+ S -> DB: COMMIT
+ DB --> S: Commit confirmed
+ S --> API: StudySession {status: SCHEDULED, ...}
+ API --> FE: 201 Created + StudySession\nLocation: /api/v1/sessions/{sessionId}
+ FE --> U: Confirm planned session
+end
+note over FE,DB
+Current members later read GET /api/v1/users/me/sessions (200 + SessionPage).
+UTC timestamps are displayed in Europe/Warsaw.
+Availability does not restrict scheduling. No automatic reminders.
+end note
+@enduml

@@ -1,0 +1,850 @@
+openapi: 3.0.3
+info:
+  title: StudyMatch Group & Session API
+  version: 1.0.0
+  description: Checkpoint 3 proposed REST contract for US-07 through US-15. Design documentation, not
+    a deployed implementation. Shares the API base, JWT and ErrorResponse conventions of docs/api/identity.yaml
+    and moderation.yaml. GroupSessionController maps HTTP requests to GroupSessionService. The accompanying
+    README records contract decisions on open questions.
+servers:
+- url: https://api.studymatch.example/api/v1
+  description: Illustrative base URL, not a deployed server
+tags:
+- name: Groups
+- name: Sessions
+security:
+- bearerAuth: []
+paths:
+  /groups:
+    post:
+      tags:
+      - Groups
+      operationId: createGroup
+      summary: Create a study group
+      description: Requires an active STUDENT. Derive organiserId from the validated JWT subject, never
+        from the body. In one transaction insert an ACTIVE group and its organiser membership. memberLimit
+        includes the organiser. Names need not be unique. Invalid fields or unknown subjectId return 422.
+        No maximum member limit is imposed by this contract.
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-07
+      x-use-cases:
+      - UC-14
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+          headers:
+            Location:
+              description: Relative resource URI /api/v1/groups/{groupId}.
+              schema:
+                type: string
+                format: uri-reference
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGroupRequest'
+    get:
+      tags:
+      - Groups
+      operationId: searchGroups
+      summary: Search active study groups
+      description: 'Return ACTIVE groups matching the optional subjectId filter, including full groups.
+        Sort by ascending groupId before applying zero-based page/size. Empty results return 200 with
+        items: [] and totalItems: 0. No membership is required. The frontend shows No matching study groups
+        found. for an empty first page.'
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-08
+      x-use-cases:
+      - UC-15
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - in: query
+        name: subjectId
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+  /groups/{groupId}:
+    get:
+      tags:
+      - Groups
+      operationId: getGroup
+      summary: Read an active group summary
+      description: An active STUDENT may read the summary without being a member. Does not expose member
+        accounts or session details. Unknown/deleted groups return 404.
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-07
+      - US-08
+      x-use-cases:
+      - UC-14
+      - UC-15
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - $ref: '#/components/parameters/GroupId'
+    delete:
+      tags:
+      - Groups
+      operationId: deleteGroup
+      summary: Delete a study group
+      description: Only the current organiser, following explicit frontend confirmation. Under the group
+        lock, mark DELETED, remove memberships and cancel SCHEDULED sessions with startsAt > now in one
+        transaction. Preserve accounts and past sessions. Deleted groups and their sessions disappear
+        from public/member reads. Unknown/already deleted groups return 404. Successful DELETE returns
+        204 with no body.
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-11
+      x-use-cases:
+      - UC-20
+      responses:
+        '204':
+          description: Success. No response body.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - $ref: '#/components/parameters/GroupId'
+  /groups/{groupId}/members:
+    post:
+      tags:
+      - Groups
+      operationId: joinGroup
+      summary: Join a study group
+      description: No request body. Take studentId from the validated JWT subject. Lock the group row
+        and check ACTIVE status, existing membership, and capacity in one transaction. Duplicate membership
+        returns 409 ALREADY_MEMBER. A full group returns 409 GROUP_FULL. The database enforces unique(groupId,
+        studentId). All membership mutations lock the same group row. No organiser approval is needed.
+        A successful response contains the membership and updated count. Unknown/deleted groups return
+        404. Reject an unexpected request body with 422.
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-08
+      x-use-cases:
+      - UC-16
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinGroupResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - $ref: '#/components/parameters/GroupId'
+  /groups/{groupId}/members/me:
+    delete:
+      tags:
+      - Groups
+      operationId: leaveGroup
+      summary: Leave a study group
+      description: Remove only the acting student membership. Unknown/deleted group or absent membership
+        returns 404. A current organiser receives 409 ORGANISER_CANNOT_LEAVE and must transfer ownership
+        or delete the group. Lock the group and delete the membership atomically. Its sessions immediately
+        disappear from this student upcoming list. Successful DELETE returns 204 with no body.
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-09
+      x-use-cases:
+      - UC-17
+      responses:
+        '204':
+          description: Success. No response body.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - $ref: '#/components/parameters/GroupId'
+  /groups/{groupId}/organiser:
+    put:
+      tags:
+      - Groups
+      operationId: transferOwnership
+      summary: Transfer group ownership
+      description: Only the current organiser may transfer ownership to another active member. Unknown/deleted
+        group returns 404. Unknown/non-member/suspended target or self-transfer returns 422 VALIDATION_ERROR.
+        Under the group lock, verify membership and target account activity through IdentityService.lookUpAccount,
+        then change organiserId. Preserve both memberships. No target acceptance is required in this proposed
+        contract.
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-10
+      x-use-cases:
+      - UC-19
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - $ref: '#/components/parameters/GroupId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOwnershipRequest'
+  /groups/{groupId}/sessions:
+    post:
+      tags:
+      - Sessions
+      operationId: scheduleSession
+      summary: Schedule a study session
+      description: Only the current organiser of an ACTIVE group. startsAt must be strictly after the
+        server current instant; endsAt must be strictly after startsAt. Title and locationOrLink must
+        contain non-whitespace text. Input timestamps require an explicit offset; normalize responses
+        to UTC and display Europe/Warsaw in the frontend. Validate ownership and ACTIVE status under the
+        group lock before inserting SCHEDULED. Unknown/deleted group returns 404. Availability does not
+        restrict scheduling. This contract does not reject overlap with other study sessions or generate
+        a meeting link.
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-12
+      x-use-cases:
+      - UC-21
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudySession'
+          headers:
+            Location:
+              description: Relative resource URI /api/v1/sessions/{sessionId}.
+              schema:
+                type: string
+                format: uri-reference
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - $ref: '#/components/parameters/GroupId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleSessionRequest'
+  /sessions/{sessionId}:
+    get:
+      tags:
+      - Sessions
+      operationId: getSession
+      summary: Read study session details
+      description: Only a current member of the owning ACTIVE group. Unknown session or deleted owning
+        group returns 404; an active non-member returns 403. Includes SCHEDULED and CANCELLED status.
+        A known past session may be read directly; it is excluded from upcomingSessions.
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-15
+      x-use-cases:
+      - UC-18
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudySession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - $ref: '#/components/parameters/SessionId'
+    patch:
+      tags:
+      - Sessions
+      operationId: editSession
+      summary: Edit an upcoming study session
+      description: Only the owning group current organiser. Lock group then session; reject deleted/unknown
+        resources with 404. Only a SCHEDULED session with existing startsAt > now may be edited; otherwise
+        return 409 SESSION_NOT_EDITABLE. Apply supplied fields and validate the resulting full session
+        with the creation rules, returning 422 for invalid data and preserving prior values. An empty
+        object or unknown fields are invalid.
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-13
+      x-use-cases:
+      - UC-22
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudySession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditSessionRequest'
+  /sessions/{sessionId}/status:
+    patch:
+      tags:
+      - Sessions
+      operationId: cancelSession
+      summary: Cancel an upcoming study session
+      description: Only the owning group current organiser, following frontend confirmation. Lock group
+        then session. Only SCHEDULED with startsAt > now can change to CANCELLED. Otherwise return 409
+        SESSION_NOT_CANCELLABLE. Unknown/deleted resources return 404. Reactivation is not supported.
+        Cancelled future sessions remain visible to current members until their group is deleted.
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-14
+      x-use-cases:
+      - UC-23
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudySession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelSessionRequest'
+  /users/me/sessions:
+    get:
+      tags:
+      - Sessions
+      operationId: upcomingSessions
+      summary: List my upcoming study sessions
+      description: 'Return sessions with startsAt > server now in ACTIVE groups where the acting student
+        is currently a member. Include CANCELLED future sessions with their status. Exclude deleted groups,
+        past and in-progress sessions. Sort by startsAt ascending then sessionId ascending before pagination.
+        Empty results return 200 with items: [] and totalItems: 0. Frontend displays No upcoming study
+        sessions. for an empty first page.'
+      x-controller: GroupSessionController
+      x-user-stories:
+      - US-15
+      x-use-cases:
+      - UC-18
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    GroupId:
+      in: path
+      name: groupId
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    SessionId:
+      in: path
+      name: sessionId
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    Page:
+      in: query
+      name: page
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      in: query
+      name: size
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+    CreateGroupRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - subjectId
+      - memberLimit
+      properties:
+        name:
+          type: string
+          minLength: 1
+          pattern: \S
+        subjectId:
+          $ref: '#/components/schemas/Uuid'
+        memberLimit:
+          type: integer
+          minimum: 2
+        description:
+          type: string
+      example:
+        name: Calculus study group
+        subjectId: 11111111-1111-4111-8111-111111111111
+        memberLimit: 5
+        description: Weekly practice together
+    TransferOwnershipRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - newOrganiserId
+      properties:
+        newOrganiserId:
+          $ref: '#/components/schemas/Uuid'
+    ScheduleSessionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      - startsAt
+      - endsAt
+      - locationOrLink
+      properties:
+        title:
+          type: string
+          minLength: 1
+          pattern: \S
+        startsAt:
+          type: string
+          format: date-time
+          description: Future instant. Explicit UTC Z or numeric offset is required.
+        endsAt:
+          type: string
+          format: date-time
+          description: Must be strictly after startsAt.
+        locationOrLink:
+          type: string
+          minLength: 1
+          pattern: \S
+      example:
+        title: Integration practice
+        startsAt: '2027-01-15T17:00:00Z'
+        endsAt: '2027-01-15T18:30:00Z'
+        locationOrLink: Library, room 204
+    EditSessionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          pattern: \S
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        locationOrLink:
+          type: string
+          minLength: 1
+          pattern: \S
+      minProperties: 1
+      description: Apply only supplied fields, then validate the merged session. Null is not accepted.
+        The resulting start must be future and end must be later.
+    CancelSessionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - CANCELLED
+    Group:
+      type: object
+      additionalProperties: false
+      required:
+      - groupId
+      - name
+      - subjectId
+      - description
+      - organiserId
+      - memberCount
+      - memberLimit
+      - status
+      properties:
+        groupId:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          minLength: 1
+          pattern: \S
+        subjectId:
+          $ref: '#/components/schemas/Uuid'
+        description:
+          type: string
+          nullable: true
+        organiserId:
+          $ref: '#/components/schemas/Uuid'
+        memberCount:
+          type: integer
+          minimum: 1
+        memberLimit:
+          type: integer
+          minimum: 2
+        status:
+          type: string
+          enum:
+          - ACTIVE
+      description: Public group summary for active students. The organiser is identified by organiserId.
+        Count includes the organiser and never exceeds memberLimit. Deleted groups are not returned.
+    Membership:
+      type: object
+      additionalProperties: false
+      required:
+      - groupId
+      - studentId
+      - joinedAt
+      properties:
+        groupId:
+          $ref: '#/components/schemas/Uuid'
+        studentId:
+          $ref: '#/components/schemas/Uuid'
+        joinedAt:
+          type: string
+          format: date-time
+    JoinGroupResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - membership
+      - memberCount
+      - memberLimit
+      properties:
+        membership:
+          $ref: '#/components/schemas/Membership'
+        memberCount:
+          type: integer
+          minimum: 2
+        memberLimit:
+          type: integer
+          minimum: 2
+      description: Count and limit at the successful transaction snapshot, including the new member and
+        organiser.
+    StudySession:
+      type: object
+      additionalProperties: false
+      required:
+      - sessionId
+      - groupId
+      - title
+      - startsAt
+      - endsAt
+      - locationOrLink
+      - status
+      properties:
+        sessionId:
+          $ref: '#/components/schemas/Uuid'
+        groupId:
+          $ref: '#/components/schemas/Uuid'
+        title:
+          type: string
+          minLength: 1
+          pattern: \S
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        locationOrLink:
+          type: string
+          minLength: 1
+          pattern: \S
+        status:
+          type: string
+          enum:
+          - SCHEDULED
+          - CANCELLED
+    ErrorResponse:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          - timestamp
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            timestamp:
+              type: string
+              format: date-time
+      example:
+        error:
+          code: GROUP_FULL
+          message: The group has no available places.
+          timestamp: '2026-12-10T18:00:00Z'
+    GroupPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - page
+      - size
+      - totalItems
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalItems:
+          type: integer
+          minimum: 0
+    SessionPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - page
+      - size
+      - totalItems
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudySession'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalItems:
+          type: integer
+          minimum: 0
+  responses:
+    BadRequest:
+      description: Malformed JSON; code BAD_REQUEST.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing, invalid, expired or revoked token; code UNAUTHORIZED.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Authenticated caller is not an active STUDENT or lacks membership/organiser rights;
+        code FORBIDDEN.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Unknown or deleted group, unknown session, session in a deleted group, or missing target
+        membership; code RESOURCE_NOT_FOUND.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Valid request conflicts with current state. The operation description defines the possible
+        error codes.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    UnsupportedMediaType:
+      description: 'A JSON-body operation requires Content-Type: application/json; code UNSUPPORTED_MEDIA_TYPE.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: Invalid path/query/body values or cross-field validation failure; code VALIDATION_ERROR.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServerError:
+      description: Unexpected server/service/database failure; code INTERNAL_ERROR. Roll back uncommitted
+        changes and do not expose internal details.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

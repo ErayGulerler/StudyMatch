@@ -1,0 +1,75 @@
+@startuml
+hide footbox
+autonumber
+skinparam backgroundColor white
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+skinparam maxMessageSize 90
+skinparam sequence {
+ ArrowColor #139D90
+ LifeLineBorderColor #A5BFC2
+ ParticipantBackgroundColor #183840
+ ParticipantBorderColor #183840
+ ParticipantFontColor white
+ ActorBorderColor #183840
+ GroupBorderColor #139D90
+ GroupBackgroundColor #EAF6F3
+}
+actor "Student" as U
+participant Frontend as FE
+participant "GroupSessionController\nREST Controller" as API
+participant GroupSessionService as S
+participant "IdentityService\nUC-05" as I
+database PostgreSQL as DB
+title Create a study group - US-07 / UC-14
+U -> FE: Enter group details and submit
+FE -> API: POST /api/v1/groups\nAuthorization: Bearer <access_token>\nCreateGroupRequest {name, subjectId, memberLimit, description?}
+API -> S: createGroup(token, data)
+S -> I: validateSession(token)
+I --> S: Principal(accountId, role) or access failure
+break missing, invalid, expired or revoked token
+ S --> API: UNAUTHORIZED
+ API --> FE: 401 + ErrorResponse
+ FE --> U: Ask to log in
+end
+break valid identity but inactive account or role != STUDENT
+ S --> API: FORBIDDEN
+ API --> FE: 403 + ErrorResponse
+ FE --> U: Access denied
+end
+note over API,S
+Acting studentId comes from the validated token, never from the body.
+Malformed JSON: 400; unsupported JSON media type: 415 (body operations).
+Unexpected service failure: 500 + ErrorResponse; internal details are hidden.
+end note
+S -> S: Validate name, subject and integer memberLimit >= 2
+break invalid data or unknown subject
+ S --> API: VALIDATION_ERROR; no writes
+ API --> FE: 422 + ErrorResponse
+ FE --> U: Show field errors
+end
+group atomic creation of group and organiser membership
+ S -> DB: BEGIN; INSERT group(ACTIVE, organiserId = studentId);\nINSERT membership(groupId, studentId, joinedAt)
+ DB --> S: Insert result or SQL failure
+ alt SQL failure before commit
+  S -> DB: ROLLBACK
+  S --> API: INTERNAL_ERROR
+  API --> FE: 500 + ErrorResponse
+  FE --> U: Show failure
+ else both inserts succeed
+  S -> DB: COMMIT
+  DB --> S: Commit confirmed
+  S --> API: Group {memberCount: 1, status: ACTIVE, ...}
+  API --> FE: 201 Created + Group\nLocation: /api/v1/groups/{groupId}
+  FE --> U: Open the new group
+ end
+end
+note over S,DB
+Creator is the sole organiser and first member.
+memberLimit includes the organiser. Duplicate names are allowed.
+end note
+@enduml

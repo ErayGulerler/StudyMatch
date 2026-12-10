@@ -1,0 +1,100 @@
+@startuml
+hide footbox
+autonumber
+skinparam backgroundColor white
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+skinparam maxMessageSize 90
+skinparam sequence {
+ ArrowColor #139D90
+ LifeLineBorderColor #A5BFC2
+ ParticipantBackgroundColor #183840
+ ParticipantBorderColor #183840
+ ParticipantFontColor white
+ ActorBorderColor #183840
+ GroupBorderColor #139D90
+ GroupBackgroundColor #EAF6F3
+}
+actor "Student" as U
+participant Frontend as FE
+participant "GroupSessionController\nREST Controller" as API
+participant GroupSessionService as S
+participant "IdentityService\nUC-05" as I
+database PostgreSQL as DB
+title Join a study group - US-08 / UC-16
+U -> FE: Select Join from group search results
+note over FE,API
+Search is GET /api/v1/groups?subjectId={subjectId}&page=0&size=20
+200 + GroupPage; an empty page is not an error.
+end note
+FE -> API: POST /api/v1/groups/{groupId}/members\nAuthorization: Bearer <access_token>; no request body
+API -> S: joinGroup(token, groupId)
+S -> I: validateSession(token)
+I --> S: Principal(accountId, role) or access failure
+break missing, invalid, expired or revoked token
+ S --> API: UNAUTHORIZED
+ API --> FE: 401 + ErrorResponse
+ FE --> U: Ask to log in
+end
+break valid identity but inactive account or role != STUDENT
+ S --> API: FORBIDDEN
+ API --> FE: 403 + ErrorResponse
+ FE --> U: Access denied
+end
+note over API,S
+Acting studentId comes from the validated token, never from the body.
+This endpoint has no body. A malformed groupId or unexpected body returns 422.
+Unexpected service failure: 500 + ErrorResponse; internal details are hidden.
+end note
+break malformed groupId or unexpected request body
+ S --> API: VALIDATION_ERROR; no writes
+ API --> FE: 422 + ErrorResponse
+end
+S -> DB: BEGIN; SELECT group FOR UPDATE;\nread membership and member count under the group lock
+DB --> S: Group / membership / count, or SQL failure
+break lookup SQL failure
+ S -> DB: ROLLBACK
+ S --> API: INTERNAL_ERROR
+ API --> FE: 500 + ErrorResponse
+end
+break group not found or DELETED
+ S -> DB: ROLLBACK
+ S --> API: RESOURCE_NOT_FOUND
+ API --> FE: 404 + ErrorResponse
+end
+break student already a member
+ S -> DB: ROLLBACK
+ S --> API: ALREADY_MEMBER
+ API --> FE: 409 + ErrorResponse
+ FE --> U: Already a member
+end
+break memberCount >= memberLimit
+ S -> DB: ROLLBACK
+ S --> API: GROUP_FULL
+ API --> FE: 409 + ErrorResponse
+ FE --> U: Group is full
+end
+S -> DB: INSERT membership(groupId, studentId, joinedAt)
+DB --> S: Insert result or SQL failure
+alt SQL failure before commit
+ S -> DB: ROLLBACK
+ S --> API: INTERNAL_ERROR
+ API --> FE: 500 + ErrorResponse
+else membership inserted
+ S -> DB: COMMIT
+ DB --> S: Commit confirmed
+ S --> API: JoinGroupResponse {membership, memberCount, memberLimit}
+ API --> FE: 201 Created + JoinGroupResponse
+ FE --> U: Confirm membership and show updated count
+end
+note over S,DB
+All membership changes take the same group lock.
+UNIQUE(groupId, studentId) prevents duplicates.
+With one remaining place, only one concurrent join succeeds.
+Retry after a successful join returns 409 ALREADY_MEMBER.
+end note
+@enduml
