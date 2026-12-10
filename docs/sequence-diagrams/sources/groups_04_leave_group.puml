@@ -1,0 +1,57 @@
+@startuml
+hide footbox
+autonumber
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam maxMessageSize 180
+skinparam sequenceMessageAlign center
+actor "Student / organiser" as U
+participant "GroupSessionController\nREST Controller" as C
+participant GroupSessionService as S
+participant IdentityService as I
+database PostgreSQL as D
+title Leave group - US-09 / UC-17
+U -> C: DELETE /api/v1/groups/{groupId}/members/me\nNo request body
+C -> S: leaveGroup(token, groupId)
+S -> I: validateSession(token)
+I --> S: Principal(accountId, role) or access failure
+break invalid / expired / revoked token or inactive / wrong role
+ S --> C: UNAUTHORIZED or FORBIDDEN
+ C --> U: 401 or 403 + ErrorResponse
+end
+note over C,S
+Bearer token required; caller ID comes from the token.
+Invalid UUID/query/schema: 422 + ErrorResponse before writes.
+JSON operations: malformed JSON 400; unsupported media type 415.
+Unexpected failure: 500 + ErrorResponse; roll back uncommitted writes.
+end note
+S -> D: BEGIN; lock group FOR UPDATE; read caller membership
+D --> S: Group and membership
+break missing/deleted group or no caller membership
+ S -> D: ROLLBACK
+ S --> C: RESOURCE_NOT_FOUND
+ C --> U: 404 + ErrorResponse
+end
+break caller is current organiser
+ S -> D: ROLLBACK
+ S --> C: ORGANISER_CANNOT_LEAVE
+ C --> U: 409 + ErrorResponse
+ note over U,C: Transfer ownership or delete the group first.
+end
+S -> D: DELETE caller membership
+S -> D: COMMIT
+D --> S: Commit confirmed
+S --> C: Completed
+C --> U: 204 No Content (no response body)
+note over S,D
+Use the same group lock as join, transfer and delete.
+Do not delete the group, other members or its sessions.
+A retry after successful leave returns 404.
+end note
+U -> C: GET /api/v1/users/me/sessions
+C -> S: upcomingSessions(token, page, size)
+ref over C,D: Validate identity; query current memberships (diagram 07)
+S --> C: SessionPage excluding the left group
+C --> U: 200 + SessionPage
+
+@enduml

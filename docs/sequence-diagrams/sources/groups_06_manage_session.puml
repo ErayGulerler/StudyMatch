@@ -1,0 +1,77 @@
+@startuml
+hide footbox
+autonumber
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam maxMessageSize 180
+skinparam sequenceMessageAlign center
+actor "Student / organiser" as U
+participant "GroupSessionController\nREST Controller" as C
+participant GroupSessionService as S
+participant IdentityService as I
+database PostgreSQL as D
+title Edit or cancel session - US-13 / US-14
+alt edit session
+ U -> C: PATCH /api/v1/sessions/{sessionId}\nEditSessionRequest {title?, startsAt?, endsAt?, locationOrLink?}
+ C -> S: editSession(token, sessionId, data)
+else cancel session
+ U -> C: PATCH /api/v1/sessions/{sessionId}/status\nCancelSessionRequest {status: CANCELLED}
+ C -> S: cancelSession(token, sessionId, data)
+end
+S -> I: validateSession(token)
+I --> S: Principal(accountId, role) or access failure
+break invalid / expired / revoked token or inactive / wrong role
+ S --> C: UNAUTHORIZED or FORBIDDEN
+ C --> U: 401 or 403 + ErrorResponse
+end
+note over C,S
+Bearer token required; caller ID comes from the token.
+Invalid UUID/query/schema: 422 + ErrorResponse before writes.
+JSON operations: malformed JSON 400; unsupported media type 415.
+Unexpected failure: 500 + ErrorResponse; roll back uncommitted writes.
+end note
+S -> D: Resolve session groupId (read only)
+D --> S: groupId or absent
+break session absent
+ S --> C: RESOURCE_NOT_FOUND
+ C --> U: 404 + ErrorResponse
+end
+S -> D: BEGIN; lock group, then session; re-read state
+D --> S: Group and session
+break session absent or group missing / DELETED
+ S -> D: ROLLBACK
+ S --> C: RESOURCE_NOT_FOUND
+ C --> U: 404 + ErrorResponse
+end
+break caller is not current organiser
+ S -> D: ROLLBACK
+ S --> C: FORBIDDEN
+ C --> U: 403 + ErrorResponse
+end
+break session CANCELLED or startsAt <= now
+ S -> D: ROLLBACK
+ S --> C: SESSION_NOT_EDITABLE / SESSION_NOT_CANCELLABLE
+ C --> U: 409 + ErrorResponse
+end
+alt editSession
+ S -> S: Merge provided fields; validate future start and end > start
+ break merged values invalid
+  S -> D: ROLLBACK
+  S --> C: VALIDATION_ERROR
+  C --> U: 422 + ErrorResponse
+ end
+ S -> D: UPDATE provided fields only
+else cancelSession
+ S -> D: UPDATE status = CANCELLED
+end
+S -> D: COMMIT
+D --> S: Commit confirmed
+S --> C: Updated StudySession
+C --> U: 200 + StudySession
+note over C,D
+Edit body must have at least one field; no nulls/unknown fields.
+Cancellation is terminal; repeated cancel returns 409.
+Cancelled future sessions remain visible to current members.
+end note
+
+@enduml
