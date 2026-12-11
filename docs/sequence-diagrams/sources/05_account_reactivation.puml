@@ -1,0 +1,52 @@
+@startuml
+title StudyMatch - Account Reactivation
+autonumber
+hide footbox
+skinparam sequenceMessageAlign center
+actor Admin
+participant Frontend
+participant AccountController
+participant IdentityService
+database Database
+Admin -> Frontend: Select suspended student and reason
+Frontend -> AccountController: PATCH /api/v1/admin/users/{userId}/status\nAuthorization: Bearer JWT\n{status: ACTIVE, reason}
+alt Missing or invalid JWT
+  AccountController --> Frontend: 401 UNAUTHORIZED
+  Frontend --> Admin: Request login
+else Valid JWT but role is not ADMIN
+  AccountController --> Frontend: 403 FORBIDDEN
+  Frontend --> Admin: Permission denied
+else ADMIN authenticated
+  AccountController -> IdentityService: reactivateUser(actorId, targetUserId, reason)
+  alt Invalid userId or missing reason
+    IdentityService --> AccountController: Validation failed
+    AccountController --> Frontend: 422 VALIDATION_ERROR
+    Frontend --> Admin: Show validation errors
+  else Valid target ID and reason
+    IdentityService -> Database: Read target user and status
+    Database --> IdentityService: User / not found
+    alt Target user not found
+      IdentityService --> AccountController: User not found
+      AccountController --> Frontend: 404 USER_NOT_FOUND
+      Frontend --> Admin: User not found
+    else Already ACTIVE
+      IdentityService --> AccountController: Invalid state transition
+      AccountController --> Frontend: 409 STATUS_CONFLICT
+      Frontend --> Admin: Account is already active
+    else Target student account SUSPENDED
+      group One database transaction
+        IdentityService -> Database: UPDATE status=ACTIVE
+        IdentityService -> Database: INSERT AccountStatusChange\n(student, admin, SUSPENDED -> ACTIVE, reason, time)
+      end
+      Database --> IdentityService: Updated user
+      IdentityService --> AccountController: Updated status
+      AccountController --> Frontend: 200 OK + Account JSON
+      Frontend --> Admin: Reactivation confirmed
+    end
+  end
+end
+note over IdentityService, Database
+  Revoked sessions are not restored.
+  The student logs in again to get a new token.
+end note
+@enduml
