@@ -1,8 +1,14 @@
 openapi: 3.0.3
 info:
-  title: StudyMatch Identity & Account API (Member 1)
-  version: 1.0.0
-  description: Checkpoint 3 proposed API contract. Other modules should use the shared conventions.
+  title: StudyMatch Identity & Account API
+  version: 1.1.0
+  description: >-
+    Identity & Access contract for the final specification. Every access token is
+    a signed JWT with the claims sub (account UUID), role (STUDENT or ADMIN), sid
+    (UUID of the server-side AuthSession) and exp. A token is accepted only if its
+    signature and expiry are valid, its AuthSession is not revoked and the account
+    is ACTIVE. Logout revokes one AuthSession; suspension revokes all of them.
+    Other modules validate tokens through IdentityService.validateSession.
 servers:
 - url: https://api.studymatch.example/api/v1
   description: Illustrative base URL, not a deployed server
@@ -21,7 +27,6 @@ components:
       enum:
       - ACTIVE
       - SUSPENDED
-      - DEACTIVATED
     Role:
       type: string
       enum:
@@ -40,7 +45,7 @@ components:
           format: email
         password:
           type: string
-          minLength: 12
+          minLength: 8
           format: password
         displayName:
           type: string
@@ -99,6 +104,7 @@ components:
         expiresIn:
           type: integer
           format: int32
+          description: Token lifetime in seconds.
           example: 3600
     AccountUpdateRequest:
       type: object
@@ -226,6 +232,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /auth/logout:
+    post:
+      tags:
+      - Identity
+      summary: Log out of the current session
+      description: >-
+        Revokes the AuthSession identified by the sid claim of the presented token.
+        Other sessions of the same account (other devices) stay valid. No request
+        body is sent and no response body is returned. Account, profile and
+        memberships are not changed. Suspended accounts already have all sessions
+        revoked, so their tokens receive 401.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Session revoked
+        '401':
+          description: Missing, invalid, expired or already revoked token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /users/me:
     get:
       tags:
@@ -305,7 +339,12 @@ paths:
     patch:
       tags:
       - Administration
-      summary: Admin suspends or reactivates account; records audit event
+      summary: Admin suspends or reactivates a student account; records audit event
+      description: >-
+        SUSPENDED revokes every AuthSession of the student. ACTIVE reactivates the
+        account; revoked sessions are not restored, so the student logs in again.
+        Only student accounts can change status, an administrator cannot change
+        their own status, and a change to the current status returns 409.
       security:
       - bearerAuth: []
       parameters:

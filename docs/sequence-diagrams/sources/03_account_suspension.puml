@@ -1,5 +1,5 @@
 @startuml
-title StudyMatch CP3 - Account Suspension
+title StudyMatch - Account Suspension
 autonumber
 hide footbox
 skinparam sequenceMessageAlign center
@@ -38,16 +38,24 @@ else ADMIN authenticated
       IdentityService --> AccountController: Invalid state transition
       AccountController --> Frontend: 409 STATUS_CONFLICT
       Frontend --> Admin: Account already suspended
-    else Target account DEACTIVATED
-      IdentityService --> AccountController: Invalid state transition
-      AccountController --> Frontend: 409 STATUS_CONFLICT
-      Frontend --> Admin: Account cannot be suspended
-    else Target account ACTIVE
-      IdentityService -> Database: Atomic UPDATE status=SUSPENDED + audit record
+    else Target account is an ADMIN
+      IdentityService --> AccountController: Only student accounts can be suspended
+      AccountController --> Frontend: 403 FORBIDDEN
+      Frontend --> Admin: Action rejected
+    else Target student account ACTIVE
+      group One database transaction
+        IdentityService -> Database: UPDATE status=SUSPENDED
+        IdentityService -> Database: Revoke all AuthSessions of the student\n(set revokedAt=now)
+        IdentityService -> Database: INSERT AccountStatusChange\n(student, admin, ACTIVE -> SUSPENDED, reason, time)
+      end
       Database --> IdentityService: Updated user
       IdentityService --> AccountController: Updated status
       AccountController --> Frontend: 200 OK + Account JSON
       Frontend --> Admin: Suspension confirmed
+      note over IdentityService, Database
+        Old tokens of the student now fail validateSession
+        with 401: their AuthSessions are revoked.
+      end note
     end
   end
 end

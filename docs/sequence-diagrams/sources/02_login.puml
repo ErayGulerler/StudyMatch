@@ -1,5 +1,5 @@
 @startuml
-title StudyMatch CP3 - User Login
+title StudyMatch - User Login
 autonumber
 hide footbox
 skinparam sequenceMessageAlign center
@@ -22,12 +22,14 @@ else Valid payload
     IdentityService --> AuthController: Invalid credentials
     AuthController --> Frontend: 401 INVALID_CREDENTIALS
     Frontend --> Student: Show generic login error
-  else Account SUSPENDED or DEACTIVATED
-    IdentityService --> AuthController: Account inactive
+  else Account SUSPENDED
+    IdentityService --> AuthController: Account suspended
     AuthController --> Frontend: 403 ACCOUNT_INACTIVE
-    Frontend --> Student: Account unavailable
+    Frontend --> Student: Show account suspension message
   else Correct password and ACTIVE account
-    IdentityService -> IdentityService: Sign JWT (sub=userId, role, exp)
+    IdentityService -> Database: INSERT AuthSession (sessionId, userId, expiresAt)
+    Database --> IdentityService: New sessionId (UUID)
+    IdentityService -> IdentityService: Sign JWT (sub=userId, role, sid=sessionId, exp)
     IdentityService --> AuthController: Signed access token
     AuthController --> Frontend: 200 OK + LoginResponse JSON
     Frontend --> Student: Authenticated
