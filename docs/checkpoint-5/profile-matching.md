@@ -1,5 +1,11 @@
 # Profile & Matching
 
+## Responsibility and business objects
+
+ProfileService manages a student’s study profile and weekly availability. MatchingService compares those records for each search. IdentityService validates the login session and supplies the student’s identity. Registration creates the account. The first complete save creates a StudyProfile with the same account UUID. A MatchResult exists only for the search that produced it.
+
+![Profile and matching classes](../class-diagrams/diagrams/02_profile_matching.png)
+
 ## US-04 | A student updates a study profile
 
 Anna studies at PW and wants a partner for Mathematics. Her account identifies her and controls access. Her study profile describes what she studies and how she likes to work. A profile holds a university, one or more subject UUIDs, a study level and a preferred style. A meeting mode such as ONLINE is separate from a style such as DISCUSSION.
@@ -15,10 +21,11 @@ ProfileService merges the supplied fields with the stored profile and validates 
 - A complete profile with all four required fields can be saved and displayed.
 - Saved changes appear in the profile and affect the next partner search.
 - An update that leaves required information missing is rejected and the previous profile is preserved.
+- When Anna saves `{"studyModes":["ONLINE"]}`, she opts in. Editing only her study style preserves that choice. Sending `{"studyModes":[]}` clears it and keeps the profile complete.
 
-### First-profile decision
+### Creating the profile
 
-Registration creates the account. The first complete PATCH creates the study profile and returns 201 with a Location header. Later updates return 200. An incomplete first save returns 422 and leaves the profile absent. The diagram above covers an existing profile.
+Before the first save, GET /api/v1/profiles/me returns 404 and the app opens the profile form. The first complete PATCH creates the study profile and returns 201 with a Location header. Later updates return 200. An incomplete first save returns 422 and leaves the profile absent.
 
 ## US-05 | A student sets weekly availability
 
@@ -50,7 +57,7 @@ Each distinct shared subject earns one point. The same university, study level a
 
 - Return only eligible active students. Exclude Anna herself and suspended accounts.
 - Sort by descending score, breaking ties by ascending user UUID. Each result includes the public profile, shared subject IDs and overlapping time slots.
-- Apply all selected filters together, including university and subject. An unknown subject or invalid mode returns 422.
+- Apply all selected filters together, including university, subject and mode. With `mode=ONLINE`, exclude candidates who cleared or never set their preference. Without that filter they remain eligible. An unknown subject or invalid mode returns 422.
 - When nobody qualifies, return 200 with an empty items array and display "No matching study partners found."
 - When Anna lacks a complete profile or availability, return 409 and prompt her to finish setup. A search creates no group or membership.
 

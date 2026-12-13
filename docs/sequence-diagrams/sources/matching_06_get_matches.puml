@@ -46,7 +46,7 @@ else profile incomplete or no availability
 else ready to search
  S -> DB: Load ACTIVE STUDENT candidates + profiles/slots
  DB --> S: Candidate data
- S -> S: Exclude self; apply ALL filters\nShared subject + positive overlap\nScore descending, userId ascending
+ S -> S: Exclude self; apply ALL filters\nONLINE requires explicit opt-in\nShared subject + positive overlap\nScore descending, userId ascending
  S --> API: Results
  API --> FE: 200 OK + Results (items may be empty)
 end

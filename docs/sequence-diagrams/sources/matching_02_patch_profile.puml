@@ -37,7 +37,7 @@ end ref
 API -> S: patchProfile(verified sub, changes)
 S -> DB: Read current profile; check subject UUIDs
 DB --> S: Current profile / absent; subject validity
-S -> S: Merge provided fields; preserve omitted fields
+S -> S: Merge provided fields; preserve omitted fields\nstudyModes: [] clears the online preference
 alt empty patch or invalid merged profile
  S --> API: VALIDATION_ERROR; no write
  API --> FE: 422 + ErrorEnvelope

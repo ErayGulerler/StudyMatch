@@ -129,6 +129,7 @@ These apply to every card and are not repeated below. All values are proposals s
 - [ ] Is a profile with a university, at least one subject, a study level and a study style stored and displayed?
 - [ ] Are saved changes displayed and used in the next partner search?
 - [ ] Is a profile with missing required information rejected, with the previous profile preserved?
+- [ ] After saving `["ONLINE"]`, does a PATCH that omits `studyModes` preserve it, while `{"studyModes":[]}` clears it and keeps the profile complete?
 
 ### Edge Cases
 
@@ -185,7 +186,8 @@ These apply to every card and are not repeated below. All values are proposals s
 
 - [ ] Are only active students with at least one shared subject and a positive overlap of availability returned?
 - [ ] Are results ordered by matching score, with each result showing the profile, shared subjects and overlapping time?
-- [ ] Does every result satisfy all selected university and subject filters?
+- [ ] Does every result satisfy all selected university, subject and mode filters?
+- [ ] Does `mode=ONLINE` exclude candidates with empty or absent `studyModes`, while an unfiltered search still returns them when otherwise eligible?
 - [ ] Is "No matching study partners found." displayed when nobody qualifies?
 - [ ] Is a student with a missing profile or availability told what to complete, instead of seeing results?
 

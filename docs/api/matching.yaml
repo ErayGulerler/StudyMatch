@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: StudyMatch - Profile & Matching module
-  version: 1.2.0
+  version: 1.2.1
   description: 'Profile & Matching, US-04/05/06; Eray Gulerler. Six operations use
     the endpoint list supplied by Bade on 19 November 2026. Frontend -> REST Controller
     -> Service -> PostgreSQL; HTTPS, REST and JSON. JWT Bearer authentication, UUID
@@ -100,7 +100,8 @@ paths:
       tags:
       - Profile & Matching
       description: 'Derive owner from JWT sub. Omitted fields stay unchanged; provided
-        arrays replace arrays. Validate the merged profile and known subject UUIDs
+        arrays replace arrays. An empty studyModes array clears the online preference.
+        Validate the merged profile and known subject UUIDs
         before saving atomically. Existing profile: 200. First-save behaviour:
         create from a complete valid patch and return 201; incomplete first save:
         422. No writes on validation failure. HTTPS; Authorization: Bearer <access_token>.
@@ -442,7 +443,7 @@ paths:
         name to UUID(s); unknown name is 422. Filter candidates by that subject and
         mode when supplied, plus optional university (trimmed, case-insensitive exact
         match). All supplied filters apply together. A mode filter requires that mode
-        in candidate.studyModes; unspecified modes do not match. Exclude self and
+        in candidate.studyModes. Empty or absent modes fail this filter. Exclude self and
         non-ACTIVE/non-STUDENT accounts. Require at least one shared subject and positive
         weekly availability overlap. Union overlapping intervals first. Score = distinct
         shared subjects + one each for same university, studyLevel and preferredStyle;
@@ -605,13 +606,12 @@ components:
           format: uuid
         studyModes:
           type: array
-          minItems: 1
+          minItems: 0
           uniqueItems: true
           items:
             $ref: '#/components/schemas/MatchingStudyMode'
-          description: Optional supported meeting modes, distinct from preferredStyle.
-            Omitted means unspecified; a mode filter only includes profiles explicitly
-            supporting that mode.
+          description: An empty or absent list means no online preference. Only profiles
+            with ONLINE in this list qualify for the ONLINE filter.
       example:
         university: PW
         subjects:
@@ -707,13 +707,12 @@ components:
           format: uuid
         studyModes:
           type: array
-          minItems: 1
+          minItems: 0
           uniqueItems: true
           items:
             $ref: '#/components/schemas/MatchingStudyMode'
-          description: Optional supported meeting modes, distinct from preferredStyle.
-            Omitted means unspecified; a mode filter only includes profiles explicitly
-            supporting that mode.
+          description: An empty or absent list means no online preference. Only profiles
+            with ONLINE in this list qualify for the ONLINE filter.
       example:
         displayName: Alex
         university: PW
@@ -850,13 +849,13 @@ components:
           - DISCUSSION
         studyModes:
           type: array
-          minItems: 1
+          minItems: 0
           uniqueItems: true
           items:
             $ref: '#/components/schemas/MatchingStudyMode'
-          description: Optional supported meeting modes, distinct from preferredStyle.
-            Omitted means unspecified; a mode filter only includes profiles explicitly
-            supporting that mode.
+          description: Supply [ONLINE] to opt in or [] to clear the preference.
+            Omitting studyModes preserves the saved value on update.
+          example: []
       example:
         preferredStyle: DISCUSSION
         studyModes:
@@ -865,8 +864,8 @@ components:
       description: 'Partial JSON object: omitted properties are preserved; supplied
         arrays replace the previous array in full; null and unknown fields are rejected.
         Validate the merged profile before an atomic save. First save must include
-        university, subjects, studyLevel and preferredStyle. Optional studyModes may
-        be omitted.'
+        university, subjects, studyLevel and preferredStyle. Omitting studyModes on
+        first save means no preference. An empty array clears a saved preference.'
     MatchingAvailabilityInput:
       type: object
       additionalProperties: false

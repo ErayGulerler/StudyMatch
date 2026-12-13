@@ -41,6 +41,8 @@ All request bodies are JSON, fields camelCase, exposed account IDs UUIDs. Backen
 ## Integration decisions
 Registration creates the account. The first complete profile save creates the study profile.
 
+A profile PATCH with `{"studyModes":["ONLINE"]}` opts in. A PATCH with `{"studyModes":[]}` clears the preference, while omitting the field preserves it. A cleared profile stays complete.
+
 Partner search supports the optional ONLINE filter. When supplied, it selects students whose profile lists ONLINE. Omit the filter to include eligible students with unspecified modes.
 
 Before the final shared specification, align these fields with the other modules and replace the non-production HTTPS host. Merge the four module YAML files into openapi.yaml together. This branch edits only matching deliverables, not teammates' modules or shared openapi.yaml.
