@@ -46,6 +46,8 @@ Each student has zero or one saved StudyProfile, identified by that student's Ac
 
 Availability is a recurring weekly schedule in Europe/Warsaw. Every slot has an end time later than its start time; overlapping slots on the same day are combined before calculating shared availability. Returned overlap uses WeeklyTimeRange values (weekday, start time, end time), not the identities of stored availability slots. Account activity is checked through IdentityService, so suspended students and the searching student never appear as matches.
 
+The optional `studyModes` set on StudyProfile and PublicProfile contains ONLINE or is empty. A profile update that omits the field preserves the saved preference. An empty list clears it. MatchFilters.mode selects students who explicitly support ONLINE. Leaving the filter out includes otherwise eligible students regardless of their preference.
+
 Both a shared subject and positive availability overlap are required. Optional filters are combined with AND. The score is the number of distinct shared subjects, plus one each for the same university, study level and study style. Equal scores use ascending student ID as a stable tie-breaker. MatchResult is calculated on demand and does not create a group or membership. PublicProfile deliberately excludes email and credentials.
 
 ### Group & Session

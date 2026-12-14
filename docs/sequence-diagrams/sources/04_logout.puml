@@ -1,0 +1,46 @@
+@startuml
+title StudyMatch - User Logout
+autonumber
+hide footbox
+skinparam sequenceMessageAlign center
+actor "Registered User" as User
+participant Frontend
+participant AuthController
+participant IdentityService
+database Database
+User -> Frontend: Click "Log out"
+Frontend -> AuthController: POST /api/v1/auth/logout\nAuthorization: Bearer JWT
+alt Missing, malformed or expired JWT
+  AuthController --> Frontend: 401 UNAUTHORIZED
+  Frontend -> Frontend: Discard stored token
+  Frontend --> User: Open login page
+else Valid JWT signature and expiry
+  AuthController -> IdentityService: logout(sessionId = sid claim)
+  IdentityService -> Database: Read AuthSession by sessionId
+  alt Database unavailable
+    Database --> IdentityService: Database error
+    IdentityService --> AuthController: Logout failed
+    AuthController --> Frontend: 500 INTERNAL_ERROR
+    Frontend --> User: Show generic error, keep session
+  else Session not found or already revoked
+    Database --> IdentityService: Not found / revokedAt set
+    IdentityService --> AuthController: Session invalid
+    AuthController --> Frontend: 401 UNAUTHORIZED
+    Frontend -> Frontend: Discard stored token
+    Frontend --> User: Open login page
+  else Active session
+    Database --> IdentityService: AuthSession
+    IdentityService -> Database: UPDATE AuthSession SET revokedAt = now
+    Database --> IdentityService: Updated
+    IdentityService --> AuthController: Session revoked
+    AuthController --> Frontend: 204 No Content
+    Frontend -> Frontend: Discard stored token
+    Frontend --> User: Open login page
+  end
+end
+note over IdentityService, Database
+  Only this session is revoked. Sessions on other
+  devices, the account, profile and memberships
+  are not changed.
+end note
+@enduml

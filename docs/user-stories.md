@@ -108,8 +108,11 @@ All estimates and proposed business rules are subject to team review.
 
 3. Given missing required information, when the student saves the profile, then the system identifies the missing fields and preserves the previously saved profile.
 
+4. Given a saved online preference, when the student sends `{"studyModes":[]}`, then the profile is saved without an online preference. Omitting `studyModes` during another edit preserves the saved value.
+
 ### Notes
 
+- Students can opt in to online study by setting `studyModes` to `["ONLINE"]`. The preference is optional.
 - Study level means the student's programme stage, such as year of undergraduate study.
 - Proposed study styles are quiet individual work together and discussion-based study.
 - Email addresses are not displayed in public study profiles.
@@ -149,13 +152,17 @@ All estimates and proposed business rules are subject to team review.
 
 2. Given eligible partners, when results appear, then the system orders them by the matching score defined below and displays each partner's profile, shared subjects and overlapping availability.
 
-3. Given selected university or subject filters, when the student searches, then every result satisfies all selected filters.
+3. Given selected university, subject or meeting mode filters, when the student searches, then every result satisfies all selected filters.
 
 4. Given no eligible partners, when the search finishes, then the system displays "No matching study partners found."
 
 5. Given missing profile information or availability, when the student searches, then the system identifies what they need to complete.
 
+6. Given a search with `mode=ONLINE`, only candidates who opted in to online study appear. Clearing that preference removes a candidate from online searches. Searches without a mode filter still include all otherwise eligible candidates.
+
 ### Notes
+
+Meeting mode does not affect the score.
 
 Proposed matching score:
 
