@@ -1,23 +1,23 @@
-# Group & Session API and sequence diagrams
+# Groups & Sessions: REST API and sequence diagrams
 
-Checkpoint 3 contribution for **US-07–US-15**, following the existing Group & Session class design. This folder contains a proposed REST contract and UML sequences, not a runnable backend implementation.
+This design covers **US-07 to US-15**. The [OpenAPI contract](../api/groups.yaml) defines the HTTP interface. See the [Checkpoint 5 chapter](../checkpoint-5/groups-sessions.md) for student scenarios and the [acceptance checklist](groups-acceptance.md) for expected results.
 
-## Files
+## Diagram index
 
-- [`groups.yaml`](../api/groups.yaml): standalone OpenAPI 3.0.3 contract, including all endpoint parameters, request bodies, response schemas and status codes.
-- [`sources/`](sources/): editable PlantUML sequence diagrams.
-- [`diagrams/`](diagrams/): SVG exports rendered from those exact sources.
-
-| Scenario | REST request | Source | Export |
+| Scenario | User stories | Source | Diagram |
 | --- | --- | --- | --- |
-| Create group, US-07 / UC-14 | `POST /api/v1/groups` | [PlantUML](sources/groups_01_create_group.puml) | [SVG](diagrams/groups_01_create_group.svg) |
-| Join group, US-08 / UC-16 | `POST /api/v1/groups/{groupId}/members` | [PlantUML](sources/groups_02_join_group.puml) | [SVG](diagrams/groups_02_join_group.svg) |
-| Schedule session, US-12 / UC-21 | `POST /api/v1/groups/{groupId}/sessions` | [PlantUML](sources/groups_03_schedule_session.puml) | [SVG](diagrams/groups_03_schedule_session.svg) |
+| 01 Create a group | US-07 | [PlantUML](sources/groups_01_create_group.puml) | [SVG](diagrams/groups_01_create_group.svg) |
+| 02 Find and join a group | US-08 | [PlantUML](sources/groups_02_join_group.puml) | [SVG](diagrams/groups_02_join_group.svg) |
+| 03 Schedule a session | US-12 | [PlantUML](sources/groups_03_schedule_session.puml) | [SVG](diagrams/groups_03_schedule_session.svg) |
+| 04 Leave a group | US-09 | [PlantUML](sources/groups_04_leave_group.puml) | [SVG](diagrams/groups_04_leave_group.svg) |
+| 05 Transfer ownership or delete a group | US-10, US-11 | [PlantUML](sources/groups_05_group_ownership.puml) | [SVG](diagrams/groups_05_group_ownership.svg) |
+| 06 Edit or cancel a session | US-13, US-14 | [PlantUML](sources/groups_06_manage_session.puml) | [SVG](diagrams/groups_06_manage_session.svg) |
+| 07 List sessions and read details | US-15 | [PlantUML](sources/groups_07_read_sessions.puml) | [SVG](diagrams/groups_07_read_sessions.svg) |
 
 ## Shared conventions
 
 - Base path: **`/api/v1`**. The OpenAPI server `https://api.studymatch.example/api/v1` is illustrative, not deployed.
-- Every operation requires `Authorization: Bearer <access_token>`. JWT claims follow the Identity module: `sub` is a UUID, `role` is `STUDENT` or `ADMIN`, and `exp` sets expiry. Validate revocation and account activity through `IdentityService.validateSession`, not just the JWT signature.
+- Every operation requires `Authorization: Bearer <access_token>`. The [Identity module](../checkpoint-5/identity.md) validates the account ID (`sub`), role (`role`), login session (`sid`) and expiry (`exp`). `IdentityService.validateSession` checks revocation and account activity. Suspension revokes login sessions but preserves group memberships.
 - All operations here require an active **STUDENT**. Organiser is a role within a group, not another JWT role. ADMIN does not automatically bypass student, membership or organiser checks.
 - Caller identity comes from the validated token. Request bodies cannot set `studentId`, `organiserId`, member counts or entity status, except the dedicated session-cancellation request.
 - IDs are UUIDs. Input times require ISO 8601 offsets. Responses use UTC; the frontend displays **Europe/Warsaw**.
@@ -104,17 +104,27 @@ After a **200 GroupPage** search result, the student submits an empty-body membe
 
 The organiser submits `ScheduleSessionRequest`. The service validates identity, locks the group, verifies current ownership and checks the required fields and times. It creates a SCHEDULED session and returns **201 + StudySession** with its location. A regular member gets **403**, a missing/deleted group **404**, and invalid fields or times **422**. Current members see the new session when they next call **GET /api/v1/users/me/sessions**, receiving **200 + SessionPage**. Availability does not restrict scheduling; no reminders or meeting-link generation are added.
 
-The diagrams explicitly show 401/403/404/409/422/500 paths where relevant. Common HTTP parsing/media-type failures are described in controller notes rather than repeated as large fragments.
+### 04 Leave group
 
-## Other operations and consistency
+A current non-organiser member calls `DELETE /api/v1/groups/{groupId}/members/me` without a body. Under the group lock, the service checks the group and caller membership, removes only that membership and commits. The controller returns **204 with no body**. Missing/deleted groups or absent membership return **404**; the organiser receives **409 ORGANISER_CANNOT_LEAVE** and must first transfer ownership or delete the group. A subsequent upcoming-sessions query excludes the left group. The group's sessions and other memberships stay intact. Another student can take the free place.
 
-- **Leave:** only the acting non-organiser membership is removed; its sessions disappear from that student's list.
-- **Transfer:** current organiser assigns another active member while both retain membership. `IdentityService.lookUpAccount` is needed to check the target account's current activity, in addition to the existing session-validation dependency.
-- **Delete:** frontend requests confirmation. Under the group lock, mark DELETED, remove memberships and cancel future SCHEDULED sessions in one transaction. Preserve accounts and past sessions.
-- **Edit/cancel:** lock the group before the session, verify current ownership and state, then update atomically. Cancellation is terminal.
-- **Read sessions:** only current members of ACTIVE groups can see session details. Upcoming cancelled sessions stay visible with their status; sessions in deleted groups do not.
-- Lock ordering is **group, then session/membership** for all related writes to avoid capacity/ownership/deletion races. Database transactions cover every multi-record change.
-- A successful join retry returns 409 ALREADY_MEMBER. Create-group and schedule-session POSTs have no idempotency key in this scope. Do not blindly retry them after a timeout or unknown commit outcome: the first request may have committed even if the response was lost. The failure branches show known pre-commit failures; an uncertain commit is not evidence that no record exists.
+### 05 Transfer ownership / delete group
+
+Both operations require the current organiser and the shared group lock. The service checks that the proposed organiser is a different member and verifies account activity through `IdentityService.lookUpAccount`. On success, it changes `organiserId` and returns **200 Group**, preserving both memberships. An invalid target returns **422**. After the organiser confirms deletion, one transaction marks the group DELETED, removes memberships and cancels future SCHEDULED sessions; it returns **204 without a body**. Non-organisers get **403** and missing/deleted groups **404**. A transfer and a later leave are separate transactions; the former organiser can leave after the transfer commits.
+
+### 06 Edit / cancel session
+
+The service resolves the group, locks group before session and rechecks the resource, ownership and current state. Only the current organiser can change a future SCHEDULED session. Editing merges the supplied fields before validating the complete time range. After confirmation, cancellation sets the status to CANCELLED. Both return **200 StudySession**. Non-organisers get **403**, absent/deleted resources **404**, cancelled/started sessions **409**, and invalid edit data **422**. Current members still see a cancelled session in their list until its start time.
+
+### 07 Upcoming sessions / session details
+
+The service uses the caller's current memberships and ACTIVE groups to read sessions. Upcoming results include future cancelled sessions, sort by start time and ID and return **200 SessionPage**, including an empty page when appropriate. Direct details return **200 StudySession** to a current member, **403** to a non-member, or **404** for a missing session/deleted group. Page items and totals come from a consistent read snapshot. Reads already in progress when a membership changes may reflect their earlier snapshot; subsequent reads reflect the committed membership.
+
+## Concurrent updates and retries
+
+Writers lock the group before a membership or session and recheck permissions under the lock. A transfer changes the organiser, but it does not remove a membership. If a leave request arrives first, the organiser receives **409** and can try again after the transfer.
+
+After a lost response, refresh the resource before retrying. A repeated successful join returns **409 ALREADY_MEMBER** and a repeated leave returns **404**. Create and schedule requests have no idempotency key. A timeout does not prove that the transaction failed.
 
 ## Contract decisions on open questions
 
@@ -142,9 +152,7 @@ The current [reverse-side stories](../user-stories-reverse-side.md) leave a few 
 | US-14 | UC-23 | cancelSession |
 | US-15 | UC-18 | upcomingSessions, getSession |
 
-Sources: [user stories](../user-stories.md), [reverse-side criteria](../user-stories-reverse-side.md), [class design](../class-diagrams/README.md), [Identity contract](../api/identity.yaml), [Moderation contract](../api/moderation.yaml), and [existing sequence conventions](moderation.md), inspected at commit `fb0a2f314e328a02e447ac32d4ae6eaf15094fc4`.
-
-Place the `docs/` folder at the repository root, merging it with the existing `docs/` folder. The API is self-contained and does not replace teammates' contracts. It adds no messaging, video calls, file sharing, reminders or room booking.
+See the [user stories](../user-stories.md), [acceptance criteria](../user-stories-reverse-side.md), [class design](../class-diagrams/README.md) and [Identity contract](../api/identity.yaml).
 
 ## Validate and re-export
 
