@@ -3,9 +3,10 @@ info:
   title: StudyMatch Moderation API (Member 4)
   version: 1.0.0
   description: >-
-    Checkpoint 3 proposed API contract for reporting and moderation (US-16, US-17).
-    Blocking a reported user reuses PATCH /admin/users/{userId}/status, which is
-    defined in identity.yaml and is not repeated here.
+    Students submit reports and administrators review them (US-16 and US-17).
+    Submitting or resolving a report leaves the account status unchanged.
+    Administrators can separately suspend or reactivate a student account (US-18)
+    through PATCH /admin/users/{userId}/status as defined in identity.yaml.
 servers:
 - url: https://api.studymatch.example/api/v1
   description: Illustrative base URL, not a deployed server

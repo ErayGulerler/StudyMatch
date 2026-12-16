@@ -1,0 +1,95 @@
+@startuml
+hide footbox
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 17
+skinparam dpi 200
+skinparam sequenceMessageAlign center
+skinparam sequence {
+ ArrowColor #183840
+ LifeLineBorderColor #536B70
+ ParticipantBackgroundColor #183840
+ ParticipantBorderColor #183840
+ ParticipantFontColor white
+ ActorBorderColor #183840
+ ActorFontColor #183840
+ GroupBorderColor #183840
+ GroupHeaderFontColor #183840
+}
+
+title Suspend Account | US-18
+
+actor Admin
+participant "Admin Panel" as UI
+participant AccountController as C
+participant IdentityService as I
+database PostgreSQL as DB
+
+Admin -> UI: Select student and confirm reason
+UI -> C: PATCH /api/v1/admin/users/{userId}/status\nBearer token + AccountStatusUpdate\n{status: "SUSPENDED", reason}
+
+C -> I: validateSession(token)
+I --> C: Principal or authentication failure
+
+alt Missing, invalid, expired or revoked session
+ C --> UI: 401 UNAUTHORIZED
+
+else Caller is not an administrator
+ C --> UI: 403 FORBIDDEN
+
+else Authenticated administrator
+ C -> I: suspendUser(actorId, targetUserId, reason)
+
+ alt Invalid ID, invalid status or reason outside 5–500 characters
+  I --> C: VALIDATION_ERROR
+  C --> UI: 422 Unprocessable Content
+
+ else Administrator targets their own account
+  I --> C: FORBIDDEN
+  C --> UI: 403 Forbidden
+
+ else Valid request for another account
+  I -> DB: Read target account for update
+  DB --> I: Account, no record or read failure
+
+  alt Account does not exist
+   I --> C: USER_NOT_FOUND
+   C --> UI: 404 Not Found
+
+  else Target is another administrator
+   I --> C: FORBIDDEN
+   C --> UI: 403 Forbidden
+
+  else Student already suspended
+   I --> C: STATUS_CONFLICT
+   C --> UI: 409 Conflict
+
+  else Database read failed
+   I --> C: INTERNAL_ERROR
+   C --> UI: 500 Internal Server Error
+
+  else Active student
+   I -> DB: In the same transaction, set SUSPENDED,\nrevoke all AuthSessions and insert AccountStatusChange
+
+   alt Transaction committed
+    DB --> I: Updated account
+    I --> C: Account
+    C --> UI: 200 OK + Account
+    UI --> Admin: Confirm suspension
+
+    note over UI,DB
+     Old tokens now return 401. Login with correct credentials returns 403.
+     The report, if any, keeps its current status.
+    end note
+
+   else Write or commit failed
+    DB --> I: Transaction rolled back
+    I --> C: INTERNAL_ERROR
+    C --> UI: 500 Internal Server Error
+   end
+  end
+ end
+end
+
+@enduml
