@@ -3,7 +3,7 @@ info:
   title: StudyMatch Moderation API (Member 4)
   version: 1.0.0
   description: >-
-       Students submit reports and administrators review them (US-16 and US-17).
+    Students submit reports and administrators review them (US-16 and US-17).
     Submitting or resolving a report leaves the account status unchanged.
     Administrators can separately suspend or reactivate a student account (US-18)
     through PATCH /admin/users/{userId}/status as defined in identity.yaml.
